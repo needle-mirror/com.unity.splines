@@ -309,7 +309,7 @@ namespace UnityEditor.Splines
                 newKnot = SplineUtility.GetAutoSmoothKnot(localPosition, previousIndex != -1 ? spline[previousIndex].Position : localPosition, localPosition, normal);
             else
             {
-                localRotation = math.mul(math.inverse(math.quaternion(localToWorld)), quaternion.LookRotationSafe(tangentOut, normal));
+                localRotation = math.mul(math.inverse(MathUtility.GetRotation(localToWorld)), quaternion.LookRotationSafe(tangentOut, normal));
                 var tangentMagnitude = math.length(tangentOut);
                 // Tangents are always assumed to be +/- forward when TangentMode is not Broken.
                 var localTangentIn = new float3(0f, 0f, -tangentMagnitude);

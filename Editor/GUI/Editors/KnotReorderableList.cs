@@ -15,7 +15,7 @@ namespace UnityEditor.Splines
         SerializedProperty m_KnotElement, m_MetaElement;
         SerializedObject serializedObject => serializedProperty.serializedObject;
 
-        static Dictionary<int, KnotReorderableList> s_Pool = new();
+        static Dictionary<(SerializedObject, string), KnotReorderableList> s_Pool = new();
 
         [InitializeOnEnterPlayMode]
         static void ResetStaticsOnLoad()
@@ -29,24 +29,7 @@ namespace UnityEditor.Splines
             SplineSelection.changed += SyncKnotSelection;
         }
 
-        static int GetPropertyHash(SerializedProperty prop)
-        {
-            if(prop.serializedObject.targetObject == null)
-                return 0;
-
-            unchecked
-            {
-#if UNITY_6000_4_OR_NEWER
-                int hash = prop.serializedObject.targetObject.GetEntityId().GetHashCode();
-#else
-                int hash = prop.serializedObject.targetObject.GetInstanceID();
-#endif
-                hash = hash * 31 * prop.propertyPath.GetHashCode();
-                return hash;
-            }
-        }
-
-        static void ClearPool() => s_Pool.Clear();
+        internal static void ClearPool() => s_Pool.Clear();
 
         static void SyncKnotSelection()
         {
@@ -61,9 +44,9 @@ namespace UnityEditor.Splines
 
         public static KnotReorderableList Get(SerializedProperty splineProperty)
         {
-            int hash = GetPropertyHash(splineProperty);
-            if (!s_Pool.TryGetValue(hash, out var list))
-                s_Pool.Add(hash, list = new KnotReorderableList(splineProperty));
+            var key = (splineProperty.serializedObject, splineProperty.propertyPath);
+            if (!s_Pool.TryGetValue(key, out var list))
+                s_Pool.Add(key, list = new KnotReorderableList(splineProperty));
             list.Init(splineProperty);
             return list;
         }

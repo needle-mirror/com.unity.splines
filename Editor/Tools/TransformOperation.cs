@@ -493,7 +493,7 @@ namespace UnityEditor.Splines
             var splineTrsInv = math.inverse(knot.SplineInfo.LocalToWorld);
             var splineTrs = knot.SplineInfo.LocalToWorld;
             var splinePos = splineTrs.c3.xyz;
-            var splineRotation = new quaternion(splineTrs);
+            var splineRotation = MathUtility.GetRotation(splineTrs);
 
             var unscaledTargetPos = splinePos + math.rotate(splineRotation, math.transform(splineTrsInv, targetPosition));
             var unscaledCurrentPos = splinePos + math.rotate(splineRotation, math.transform(splineTrsInv, tangent.Position));

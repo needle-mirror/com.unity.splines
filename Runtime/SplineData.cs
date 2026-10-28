@@ -237,7 +237,7 @@ namespace UnityEngine.Splines
         /// The interpolant relative to Spline. How this value is interpreted is dependent on <see cref="get_PathIndexUnit"/>.
         /// </param>
         /// <param name="useDefaultValue">
-        /// If true will use <see cref="m_DefaultValue"/> to set the value, otherwise will interpolate the value regarding the closest DataPoints.
+        /// If true will use <see cref="m_DefaultValue"/> to set the value, otherwise will use the value of the DataPoint before `t`, or of the first DataPoint if none comes before `t`.
         /// </param>
         /// <returns>
         /// The index of the inserted dataPoint.
@@ -288,9 +288,13 @@ namespace UnityEngine.Splines
         /// </returns>
         public bool RemoveDataPoint(float t)
         {
-            var removed = m_DataPoints.Remove(m_DataPoints.FirstOrDefault(point => Mathf.Approximately(point.Index, t)));
+            var index = m_DataPoints.FindIndex(point => Mathf.Approximately(point.Index, t));
+            var removed = index >= 0;
             if(removed)
+            {
+                m_DataPoints.RemoveAt(index);
                 SetDirty();
+            }
             return removed;
         }
 
@@ -406,7 +410,7 @@ namespace UnityEngine.Splines
             if(indexUnit == m_IndexUnit)
                 return Evaluate(spline, t, interpolator);
 
-            return Evaluate(spline, SplineUtility.ConvertIndexUnit(spline, t, indexUnit, m_IndexUnit), interpolator);
+            return Evaluate(spline, SplineUtility.ConvertIndexUnit(spline, t, indexUnit, m_IndexUnit, preserveRevolutions: true), interpolator);
         }
 
         /// <summary>
@@ -515,7 +519,7 @@ namespace UnityEngine.Splines
             for(int i = 0; i < m_DataPoints.Count; i++)
             {
                 var dataPoint = m_DataPoints[i];
-                var newTime = spline.ConvertIndexUnit(dataPoint.Index, m_IndexUnit, toUnit);
+                var newTime = spline.ConvertIndexUnit(dataPoint.Index, m_IndexUnit, toUnit, preserveRevolutions: true);
                 m_DataPoints[i] = new DataPoint<T>(newTime, dataPoint.Value);
             }
             m_IndexUnit = toUnit;

@@ -58,8 +58,10 @@ namespace UnityEngine.Splines
         /// <param name="p1">The second control point. This is the end point of the curve.</param>
         public BezierCurve(float3 p0, float3 p1)
         {
-            P0 = P2 = p0;
-            P1 = P3 = p1;
+            P0 = p0;
+            P1 = p0 + (p1 - p0) / 3f;
+            P2 = p0 + (p1 - p0) * (2f / 3f);
+            P3 = p1;
         }
 
         /// <summary>

@@ -41,7 +41,7 @@ namespace UnityEditor.Splines
         /// </remarks>
         /// <param name="spline">The Spline to use to interprete the SplineData.</param>
         /// <param name="splineData">The SplineData for which the handles are drawn.</param>
-        /// <param name="useDefaultValueOnAdd">Either to use default value or closer DataPoint value when adding new DataPoint.</param>
+        /// <param name="useDefaultValueOnAdd">Whether a new DataPoint takes the default value or the preceding DataPoint's value.</param>
         /// <typeparam name="TSpline">The Spline type.</typeparam>
         /// <typeparam name="TData">The type of data this data point stores.</typeparam>
         public static void DataPointHandles<TSpline, TData>(
@@ -63,7 +63,7 @@ namespace UnityEditor.Splines
         /// <param name="spline">The spline to use to interprete the SplineData.</param>
         /// <param name="splineData">The SplineData for which the handles are drawn.</param>
         /// <param name="splineID">The ID for the spline.</param>
-        /// <param name="useDefaultValueOnAdd">Whether to use the default value or a closer DataPoint value when adding new DataPoint.</param>
+        /// <param name="useDefaultValueOnAdd">Whether a new DataPoint takes the default value or the preceding DataPoint's value.</param>
         /// <typeparam name="TSpline">The spline type.</typeparam>
         /// <typeparam name="TData">The type of data this data point stores.</typeparam>
         public static void DataPointHandles<TSpline, TData>(

@@ -15,6 +15,14 @@ namespace UnityEngine.Splines
             return res;
         }
 
+        public static quaternion GetRotation(float4x4 matrix)
+        {
+            return new quaternion(new float3x3(
+                math.normalizesafe(matrix.c0.xyz),
+                math.normalizesafe(matrix.c1.xyz),
+                math.normalizesafe(matrix.c2.xyz)));
+        }
+
         // Returns true if the corresponding elements in each of the matrices are equal
         // Unity.Mathematics does not have a math.all(bool4x4).
         public static bool All(float4x4 matrixA, float4x4 matrixB)

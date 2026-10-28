@@ -89,16 +89,25 @@ namespace UnityEngine.Splines
         public static float EvaluateCurvature(BezierCurve curve, float t)
         {
             t = math.clamp(t, 0, 1);
+            var u = 1f - t;
 
-            var firstDerivative = EvaluateTangent(curve, t);
-            var secondDerivative = EvaluateAcceleration(curve, t);
+            // Derivatives from the control point differences, so rounding errors scale with the curve size rather than
+            // its position, and the segments of linear knots (P1 == P0, P2 == P3) stay straight even close to the knots.
+            var d0 = curve.P1 - curve.P0;
+            var d1 = curve.P2 - curve.P1;
+            var d2 = curve.P3 - curve.P2;
+            var firstDerivative = 3f * (d0 * (u * u) + d1 * (2f * u * t) + d2 * (t * t));
+            var secondDerivative = 6f * ((d1 - d0) * u + (d2 - d1) * t);
             var firstDerivativeNormSq = math.lengthsq(firstDerivative);
-            var secondDerivativeNormSq = math.lengthsq(secondDerivative);
-            var derivativesDot = math.dot(firstDerivative, secondDerivative);
 
-            var kappa = math.sqrt(
-                    ( firstDerivativeNormSq * secondDerivativeNormSq ) - ( derivativesDot * derivativesDot ))
-                / ( firstDerivativeNormSq * math.length(firstDerivative));
+            // |v x a| equals sqrt(|v|²|a|² - (v·a)²) without the cancellation that can make it negative (NaN).
+            var crossNorm = math.length(math.cross(firstDerivative, secondDerivative));
+
+            // Straight curve (derivatives parallel up to rounding) or vanishing velocity: curvature is 0.
+            if (crossNorm <= 1e-5f * math.sqrt(firstDerivativeNormSq) * math.length(secondDerivative))
+                return 0f;
+
+            var kappa = crossNorm / ( firstDerivativeNormSq * math.length(firstDerivative));
 
             return kappa;
         }
@@ -160,6 +169,9 @@ namespace UnityEngine.Splines
         /// <seealso cref="ApproximateLength(BezierCurve)"/>
         public static float CalculateLength(BezierCurve curve, int resolution = 30)
         {
+            if (resolution <= 1)
+                return math.length(curve.P3 - curve.P0);
+
             float magnitude = 0f;
             float3 prev = EvaluatePosition(curve, 0f);
 
@@ -454,6 +466,8 @@ namespace UnityEngine.Splines
         /// <returns>The distance from ray to nearest point on a <see cref="BezierCurve"/>.</returns>
         public static float GetNearestPoint(BezierCurve curve, Ray ray, out float3 position, out float interpolation, int resolution = 16)
         {
+            resolution = math.max(resolution, 2); // Ensure that we have enough points to have a segment
+
             float bestDistSqr = float.PositiveInfinity;
             float bestLineParam = 0f;
 

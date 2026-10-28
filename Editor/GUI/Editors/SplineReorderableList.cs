@@ -9,7 +9,7 @@ namespace UnityEditor.Splines
     {
         SplineContainer m_Container;
 
-        static Dictionary<int, SplineReorderableList> s_Pool = new();
+        static Dictionary<(SerializedObject, string), SplineReorderableList> s_Pool = new();
 
         [InitializeOnEnterPlayMode]
         static void ResetStaticsOnLoad()
@@ -22,30 +22,13 @@ namespace UnityEditor.Splines
             Selection.selectionChanged += ClearPool;
         }
 
-        static int GetPropertyHash(SerializedProperty prop)
-        {
-            if(prop.serializedObject.targetObject == null)
-                return 0;
-
-            unchecked
-            {
-#if UNITY_6000_4_OR_NEWER
-                int hash = prop.serializedObject.targetObject.GetEntityId().GetHashCode();
-#else
-                int hash = prop.serializedObject.targetObject.GetInstanceID();
-#endif
-                hash = hash * 31 * prop.propertyPath.GetHashCode();
-                return hash;
-            }
-        }
-
-        static void ClearPool() => s_Pool.Clear();
+        internal static void ClearPool() => s_Pool.Clear();
 
         public static SplineReorderableList Get(SerializedProperty splineArrayElement)
         {
-            int hash = GetPropertyHash(splineArrayElement);
-            if (!s_Pool.TryGetValue(hash, out var list))
-                s_Pool.Add(hash, list = new SplineReorderableList(splineArrayElement.serializedObject, splineArrayElement));
+            var key = (splineArrayElement.serializedObject, splineArrayElement.propertyPath);
+            if (!s_Pool.TryGetValue(key, out var list))
+                s_Pool.Add(key, list = new SplineReorderableList(splineArrayElement.serializedObject, splineArrayElement));
             list.Init(splineArrayElement);
             return list;
         }

@@ -84,8 +84,8 @@ namespace UnityEditor.Splines
         /// </summary>
         public quaternion Rotation
         {
-            get => math.mul(new quaternion(LocalToWorld), LocalRotation);
-            set => LocalRotation = math.mul(math.inverse(new quaternion(LocalToWorld)), value);
+            get => math.mul(MathUtility.GetRotation(LocalToWorld), LocalRotation);
+            set => LocalRotation = math.mul(math.inverse(MathUtility.GetRotation(LocalToWorld)), value);
         }
 
         /// <summary>

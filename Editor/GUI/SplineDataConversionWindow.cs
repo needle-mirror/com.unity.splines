@@ -150,7 +150,7 @@ namespace UnityEditor.Splines
             {
                 var point = array.GetArrayElementAtIndex(i);
                 var index = point.FindPropertyRelative("m_Index");
-                index.floatValue = native.ConvertIndexUnit(index.floatValue, from, newIndexUnit);
+                index.floatValue = native.ConvertIndexUnit(index.floatValue, from, newIndexUnit, preserveRevolutions: true);
             }
 
             pathUnit.enumValueIndex = (int) newIndexUnit;

@@ -119,7 +119,7 @@ namespace UnityEngine.Splines
         /// Computes the interpolated position for NURBS (Non-Uniform Rational Basis Spline) defined by order, controlPoints, and knotVector at ratio t.
         /// This is simply a useful utility function. Unity splines are Bezier splines, and do not provide any other NURBS functionality.
         /// </summary>
-        /// <param name="t">The value between knotVector[0] and knotVector[-1] that represents the ratio along the curve.</param>
+        /// <param name="t">A value between 0 and 1 that represents the ratio along the curve, from knotVector[0] to knotVector[-1].</param>
         /// <param name="controlPoints">The control points for the NURBS.</param>
         /// <param name="knotVector">The knot vector for the NURBS. There must be at least order + controlPoints.Length - 1 knots.</param>
         /// <param name="order">The order of the curve. For example, 4 for a cubic curve or 3 for quadratic.</param>
@@ -857,6 +857,38 @@ namespace UnityEngine.Splines
             return ConvertNormalizedIndexUnit(spline, GetNormalizedInterpolation(spline, value, fromPathUnit), targetPathUnit);
         }
 
+        internal static float ConvertIndexUnit<T>(this T spline, float dataPointIndex, PathIndexUnit fromPathUnit, PathIndexUnit targetPathUnit, bool preserveRevolutions)
+            where T : ISpline
+        {
+            if (!preserveRevolutions || !spline.Closed)
+                return spline.ConvertIndexUnit(dataPointIndex, fromPathUnit, targetPathUnit);
+
+            var fromRevolutionLength = GetRevolutionLength(spline, fromPathUnit);
+            if (fromRevolutionLength <= 0f)
+                return spline.ConvertIndexUnit(dataPointIndex, fromPathUnit, targetPathUnit);
+
+            var revolutions = math.floor(dataPointIndex / fromRevolutionLength);
+            var remainder = math.max(0f, dataPointIndex - revolutions * fromRevolutionLength);
+            var revolutionsOffset = revolutions * GetRevolutionLength(spline, targetPathUnit);
+            if (remainder == 0f)
+                return revolutionsOffset;
+
+            return revolutionsOffset + spline.ConvertIndexUnit(remainder, fromPathUnit, targetPathUnit);
+        }
+
+        static float GetRevolutionLength<T>(T spline, PathIndexUnit pathUnit) where T : ISpline
+        {
+            switch (pathUnit)
+            {
+                case PathIndexUnit.Knot:
+                    return spline.Count;
+                case PathIndexUnit.Distance:
+                    return spline.GetLength();
+                default:
+                    return 1f;
+            }
+        }
+
         static float ConvertNormalizedIndexUnit<T>(T spline, float t, PathIndexUnit targetPathUnit) where T : ISpline
         {
             switch (targetPathUnit)
@@ -1102,11 +1134,26 @@ namespace UnityEngine.Splines
         public static void SetPivot(SplineContainer container, Vector3 position)
         {
             var transform = container.transform;
-            var delta = position - transform.position;
+            var oldLocalToWorld = (float4x4)transform.localToWorldMatrix;
             transform.position = position;
-            var spline = container.Spline;
-            for (int i = 0, c = spline.Count; i < c; i++)
-                spline[i] = spline[i] - delta;
+
+            // Only the translation changed, so mapping through the old local-to-world and the new world-to-local
+            // matrices is a pure offset in local space. Tangents and rotations are relative to the knot and stay valid.
+            var localOffset = math.transform(math.mul((float4x4)transform.worldToLocalMatrix, oldLocalToWorld), float3.zero);
+
+            // Snapshot every knot before writing: setting a knot moves the knots linked to it, so shifting
+            // the splines in place one after the other would offset linked knots twice.
+            var splines = container.Splines;
+            var knots = new BezierKnot[splines.Count][];
+            for (int s = 0; s < splines.Count; s++)
+                knots[s] = splines[s].ToArray();
+
+            for (int s = 0; s < splines.Count; s++)
+            {
+                var spline = splines[s];
+                for (int i = 0; i < knots[s].Length; i++)
+                    spline[i] = knots[s][i] + localOffset;
+            }
         }
 
         /// <summary>
@@ -1400,6 +1447,11 @@ namespace UnityEngine.Splines
                 right = math.normalizesafe(math.cross(math.up(), dirNorm));
             else
                 right = math.normalizesafe(math.cross(math.forward(), dirNorm));
+
+            // A direction exactly along world Z ties the X and Y dot products, so the branches above fall through to
+            // forward, which is parallel to the direction. Use world up instead of returning a zero normal.
+            if (math.lengthsq(right) == 0f)
+                right = math.normalizesafe(math.cross(math.up(), dirNorm));
 
             return math.normalizesafe(math.cross(dirNorm, right));
         }
@@ -1824,9 +1876,9 @@ namespace UnityEngine.Splines
             for (int previousKnotIndex = 0; previousKnotIndex < spline.Count; ++previousKnotIndex)
             {
                 var knot = knots[previousKnotIndex];
-                var worldKnot = knot.Transform(splineInfo.LocalToWorld);
-                var tangentIn = worldKnot.TangentIn;
-                var tangentOut = worldKnot.TangentOut;
+                // Tangents are stored in knot-local space; reversing them doesn't depend on the container transform.
+                var tangentIn = knot.TangentIn;
+                var tangentOut = knot.TangentOut;
 
                 var reverseRotation = quaternion.AxisAngle(math.mul(knot.Rotation, math.up()), math.radians(180));
                 reverseRotation = math.normalizesafe(reverseRotation);
@@ -1931,45 +1983,24 @@ namespace UnityEngine.Splines
         public static SplineKnotIndex JoinSplinesOnKnots(this ISplineContainer container, SplineKnotIndex mainKnot, SplineKnotIndex otherKnot)
         {
             if (mainKnot.Spline == otherKnot.Spline)
-            {
-                Debug.LogError("Trying to join Knots already belonging to the same spline.", container as SplineContainer);
-                return new SplineKnotIndex();
-            }
+                throw new ArgumentException("Trying to join Knots already belonging to the same spline.", nameof(otherKnot));
 
-            if (mainKnot.Spline < 0 || mainKnot.Spline > container.Splines.Count)
-            {
-                Debug.LogError($"Spline index {mainKnot.Spline} does not exist for the current container.", container as SplineContainer);
-                return new SplineKnotIndex();
-            }
-            if(otherKnot.Spline < 0 || otherKnot.Spline > container.Splines.Count)
-            {
-                Debug.LogError($"Spline index {otherKnot.Spline} does not exist for the current container.", container as SplineContainer);
-                return new SplineKnotIndex();
-            }
+            if (mainKnot.Spline < 0 || mainKnot.Spline >= container.Splines.Count)
+                throw new ArgumentException($"Spline index {mainKnot.Spline} does not exist for the current container.", nameof(mainKnot));
+            if(otherKnot.Spline < 0 || otherKnot.Spline >= container.Splines.Count)
+                throw new ArgumentException($"Spline index {otherKnot.Spline} does not exist for the current container.", nameof(otherKnot));
 
-            if(mainKnot.Knot < 0 || mainKnot.Knot > container.Splines[mainKnot.Spline].Count)
-            {
-                Debug.LogError($"Knot index {mainKnot.Knot} does not exist for the current container for Spline[{mainKnot.Spline}].", container as SplineContainer);
-                return new SplineKnotIndex();
-            }
-            if(otherKnot.Knot < 0 || otherKnot.Knot > container.Splines[otherKnot.Spline].Count)
-            {
-                Debug.LogError($"Knot index {otherKnot.Knot} does not exist for the current container for Spline[{otherKnot.Spline}].", container as SplineContainer);
-                return new SplineKnotIndex();
-            }
+            if(mainKnot.Knot < 0 || mainKnot.Knot >= container.Splines[mainKnot.Spline].Count)
+                throw new ArgumentException($"Knot index {mainKnot.Knot} does not exist for the current container for Spline[{mainKnot.Spline}].", nameof(mainKnot));
+            if(otherKnot.Knot < 0 || otherKnot.Knot >= container.Splines[otherKnot.Spline].Count)
+                throw new ArgumentException($"Knot index {otherKnot.Knot} does not exist for the current container for Spline[{otherKnot.Spline}].", nameof(otherKnot));
 
             if(mainKnot.Knot != 0 && mainKnot.Knot != container.Splines[mainKnot.Spline].Count - 1)
-            {
-                Debug.LogError($"Knot index {mainKnot.Knot} is not an extremity knot for the current container for Spline[{mainKnot.Spline}]." +
-                    "Only extremity knots can be joined.", container as SplineContainer);
-                return new SplineKnotIndex();
-            }
+                throw new ArgumentException($"Knot index {mainKnot.Knot} is not an extremity knot for the current container for Spline[{mainKnot.Spline}]. " +
+                    "Only extremity knots can be joined.", nameof(mainKnot));
             if(otherKnot.Knot != 0 && otherKnot.Knot != container.Splines[otherKnot.Spline].Count - 1)
-            {
-                Debug.LogError($"Knot index {otherKnot.Knot} is not an extremity knot for the current container for Spline[{otherKnot.Spline}]." +
-                    "Only extremity knots can be joined.", container as SplineContainer);
-                return new SplineKnotIndex();
-            }
+                throw new ArgumentException($"Knot index {otherKnot.Knot} is not an extremity knot for the current container for Spline[{otherKnot.Spline}]. " +
+                    "Only extremity knots can be joined.", nameof(otherKnot));
 
             var isActiveKnotAtStart = mainKnot.Knot == 0;
             var isOtherKnotAtStart = otherKnot.Knot == 0;
@@ -2128,12 +2159,12 @@ namespace UnityEngine.Splines
         /// </exception>
         public static SplineKnotIndex SplitSplineOnKnot(this ISplineContainer container, SplineKnotIndex knotInfo)
         {
-            if (knotInfo.Spline < 0 || knotInfo.Spline > container.Splines.Count)
+            if (knotInfo.Spline < 0 || knotInfo.Spline >= container.Splines.Count)
             {
                 throw new IndexOutOfRangeException($"Spline index {knotInfo.Spline} does not exist for the current container.");
             }
 
-            if (knotInfo.Knot < 0 || knotInfo.Knot > container.Splines[knotInfo.Spline].Count)
+            if (knotInfo.Knot < 0 || knotInfo.Knot >= container.Splines[knotInfo.Spline].Count)
             {
                 throw new IndexOutOfRangeException($"Knot index {knotInfo.Knot} does not exist for the current container for Spline[{knotInfo.Spline}].");
             }

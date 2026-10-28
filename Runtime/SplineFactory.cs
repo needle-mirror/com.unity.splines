@@ -87,7 +87,7 @@ namespace UnityEngine.Splines
         /// <summary>
         /// Create a <see cref="Spline"/> in a square shape with rounding at the edges.
         /// </summary>
-        /// <param name="radius">The distance from center to outermost edge.</param>
+        /// <param name="radius">The size of the square's edges.</param>
         /// <param name="rounding">The amount of rounding to apply to corners.</param>
         /// <returns>A new Spline.</returns>
         public static Spline CreateRoundedSquare(float radius, float rounding)

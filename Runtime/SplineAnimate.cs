@@ -670,6 +670,9 @@ namespace UnityEngine.Splines
                         up = objectRotation * up;
                         break;
 
+                    case AlignmentMode.World:
+                        break;
+
                     default:
                         Debug.Log($"{m_AlignmentMode} animation alignment mode is not supported!", this);
                         break;

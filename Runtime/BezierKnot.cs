@@ -77,7 +77,7 @@ namespace UnityEngine.Splines
         /// <returns>A new BezierKnot multiplied by matrix.</returns>
         public BezierKnot Transform(float4x4 matrix)
         {
-            var rotation = math.mul(new quaternion(matrix), Rotation);
+            var rotation = math.mul(MathUtility.GetRotation(matrix), Rotation);
             var invRotation = math.inverse(rotation);
             // Tangents need to be scaled, so rotation should be applied to them.
             // No need however to use the translation as this is only a direction.

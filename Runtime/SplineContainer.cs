@@ -262,6 +262,7 @@ namespace UnityEngine.Splines
             // Dispose cached native splines
             foreach (var splineToNativePair in m_NativeSplinesCache)
                 splineToNativePair.Value.Dispose();
+
             m_NativeSplinesCache.Clear();
             UpdateAssemblyReloadRegistration();
         }
@@ -594,54 +595,21 @@ namespace UnityEngine.Splines
 #pragma warning restore 612, 618
         }
 
-        struct SplineToNative
-        {
-            public ISpline spline;
-            public NativeSpline nativeSpline;
-        }
-
-        static List<SplineToNative> s_AllocPreventionHelperBuffer = new (capacity:32);
-
-#if UNITY_EDITOR
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void ResetStaticsOnLoad()
-        {
-            s_AllocPreventionHelperBuffer.Clear();
-        }
-#endif
-
         NativeSpline GetOrBakeNativeSpline<T>(T spline) where T : ISpline
         {
+            // Invalidate cache when the transform changes
+            float4x4 localToWorld = transform.localToWorldMatrix;
+            if (!MathUtility.All(m_NativeSplinesCacheTransform, localToWorld))
+            {
+                DisposeNativeSplinesCache();
+                m_NativeSplinesCacheTransform = localToWorld;
+            }
+
             // Build native spline if we don't have one cached for this spline
             if (!m_NativeSplinesCache.TryGetValue(spline, out var cachedNativeSpline))
             {
-                m_NativeSplinesCacheTransform = transform.localToWorldMatrix;
                 cachedNativeSpline = new NativeSpline(spline, m_NativeSplinesCacheTransform, true, Allocator.Persistent);
                 CacheNativeSpline(spline, cachedNativeSpline);
-            }
-            // or if the cached spline was baked using different transform
-            else if (!MathUtility.All(m_NativeSplinesCacheTransform, transform.localToWorldMatrix))
-            {
-                // Since we have one m_NativeSplinesCacheTransform for all cached splines we need to rebake all
-                m_NativeSplinesCacheTransform = transform.localToWorldMatrix;
-
-                s_AllocPreventionHelperBuffer.Clear();
-                foreach (ISpline iSpline in m_NativeSplinesCache.Keys)
-                {
-                    var newCache = new NativeSpline(spline, m_NativeSplinesCacheTransform, true, Allocator.Persistent);
-
-                    if (iSpline == (ISpline)spline)
-                        cachedNativeSpline = newCache;
-
-                    // Doing this dance as dictionaries can't be modified mid-iteration
-                    s_AllocPreventionHelperBuffer.Add(new SplineToNative() { spline = iSpline, nativeSpline = newCache });
-                }
-
-                for (int i = 0; i < s_AllocPreventionHelperBuffer.Count; ++i)
-                {
-                    var dataToSet = s_AllocPreventionHelperBuffer[i];
-                    CacheNativeSpline(dataToSet.spline, dataToSet.nativeSpline);
-                }
             }
 
             return cachedNativeSpline;
